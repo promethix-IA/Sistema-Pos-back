@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from assistant.router import router as assistant_router
 from category.presentation.router import router as category_router
 from client.presentation.router import router as client_router
 from credit.presentation.router import router as credit_router
@@ -65,6 +66,7 @@ app.include_router(sale_router, dependencies=protected)
 app.include_router(shift_router, dependencies=protected)
 app.include_router(credit_router, dependencies=protected)
 app.include_router(integration_router, dependencies=protected)
+app.include_router(assistant_router)
 app.include_router(desktop_router)
 app.include_router(license_router)
 app.include_router(ledger_router)

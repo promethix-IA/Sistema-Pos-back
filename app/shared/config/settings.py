@@ -6,6 +6,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 
+# Modelos gratis de OpenRouter, en orden de preferencia. LLM_MODELS los reemplaza.
+DEFAULT_LLM_MODELS = (
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3-super-120b-a12b:free",
+    "poolside/laguna-s-2.1:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "dots-studio/dots-3-note-preview:free",
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -48,6 +58,9 @@ class Settings(BaseSettings):
     desktop_installer_url_windows7_8: str = ""
     license_private_key: str = ""
     license_private_key_path: str = ""
+    llm_api_key: str = ""
+    llm_base_url: str = "https://openrouter.ai/api/v1"
+    llm_models: str = ""
 
     @field_validator("supabase_db_password")
     @classmethod
@@ -85,6 +98,11 @@ class Settings(BaseSettings):
             return origins
         local = ("http://localhost", "http://127.0.0.1", "https://localhost", "https://127.0.0.1")
         return [origin for origin in origins if not origin.startswith(local)]
+
+    @property
+    def llm_model_list(self) -> list[str]:
+        models = [model.strip() for model in self.llm_models.split(",") if model.strip()]
+        return models or list(DEFAULT_LLM_MODELS)
 
     @property
     def cors_regex(self) -> str | None:

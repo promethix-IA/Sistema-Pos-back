@@ -79,8 +79,22 @@ El resto exige `Authorization: Bearer`.
 | `/shifts` | apertura y cierre de caja |
 | `/credits` | deudas y abonos |
 | `/integrations` | periféricos, impresora y DIAN |
+| `/assistant/chat` | asistente de IA: responde con los datos del negocio (solo lectura) |
 
 En producción (`APP_ENV` distinto de `development`) Swagger y OpenAPI se apagan.
+
+## Asistente de IA
+
+`POST /assistant/chat` recibe `{ "messages": [{ "role": "user", "content": "..." }] }` y devuelve `{ "reply": "..." }`.
+
+- Arma una foto de los datos del negocio (`app/assistant/context.py`): ventas por día, semana, mes y año, más vendidos, ganancia estimada, agotados y stock bajo, caja, créditos, clientes y proveedores. También agrega los productos y clientes que se nombran en la pregunta.
+- Cada rol ve solo sus secciones: el cajero no ve costos ni inventario; el rol inventario no ve caja, créditos ni clientes. El admin de plataforma recibe 403.
+- No envía teléfonos, correos, documentos ni direcciones de clientes.
+- Solo lee: no vende ni modifica nada.
+- Usa cualquier API compatible con OpenAI (por defecto, modelos gratis de OpenRouter). Prueba los modelos en orden hasta que uno responde.
+- Límite: 20 preguntas cada 10 minutos por usuario.
+
+Variables: `LLM_API_KEY` (obligatoria; sin ella responde 503), `LLM_BASE_URL` y `LLM_MODELS` (opcionales).
 
 ## Seguridad
 
