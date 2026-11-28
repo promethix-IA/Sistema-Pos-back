@@ -18,6 +18,7 @@ class SaleItemIn(BaseModel):
     productId: int
     qty: float = Field(gt=0)
     weight: float | None = None
+    discountPercent: float = Field(default=0, ge=0, le=100)
     imei: str = ""
 
 
