@@ -10,8 +10,8 @@ CHANNELS = (
 )
 
 DEFAULT_INSTALLER_URLS = {
-    "windows10-11": "https://github.com/promethix-IA/promethixia-instaladores/releases/download/instalador-1.0.0/Promethixia-POS-Instalador-1.0.0-Windows10-11.exe",
-    "windows7-8": "https://github.com/promethix-IA/promethixia-instaladores/releases/download/instalador-1.0.0/Promethixia-POS-Instalador-1.0.0-Windows7-8.exe",
+    "windows10-11": "https://github.com/promethix-IA/promethixia-instaladores/releases/download/instalador-1.0.1/Promethixia-POS-Instalador-1.0.1-Windows10-11.exe",
+    "windows7-8": "https://github.com/promethix-IA/promethixia-instaladores/releases/download/instalador-1.0.1/Promethixia-POS-Instalador-1.0.1-Windows7-8.exe",
 }
 
 
