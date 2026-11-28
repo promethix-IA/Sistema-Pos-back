@@ -193,6 +193,9 @@ def init_db():
                     "ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS discount_percent NUMERIC(5, 2) NOT NULL DEFAULT 0"
                 ))
                 connection.execute(text(
+                    "ALTER TABLE sale_items ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(14, 2) NOT NULL DEFAULT 0"
+                ))
+                connection.execute(text(
                     "ALTER TABLE ticket_settings ADD COLUMN IF NOT EXISTS phone VARCHAR(40) NOT NULL DEFAULT ''"
                 ))
                 connection.execute(text(

@@ -33,6 +33,7 @@ class SaleItemModel(Base):
     cancelled_qty = Column(Numeric(12, 3), nullable=False, default=0)
     weight = Column(Numeric(12, 3), nullable=True)
     unit_price = Column(Numeric(14, 2), nullable=False)
-    discount_percent = Column(Numeric(5, 2), nullable=False, default=0)
+    discount_percent = Column(Numeric(5, 2), nullable=False, default=0)  # legado
+    discount_amount = Column(Numeric(14, 2), nullable=False, default=0)
     line_total = Column(Numeric(14, 2), nullable=False)
     imei = Column(String(500), nullable=False, default="")

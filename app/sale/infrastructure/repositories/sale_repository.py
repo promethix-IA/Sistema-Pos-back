@@ -80,6 +80,23 @@ def normalize_imeis(raw: str | None, units: int, product_name: str) -> str:
     return " ; ".join(saved)
 
 
+def _item_discount_amount(item: SaleItemModel, sold_qty: float) -> float:
+    """Descuento en pesos de la línea. Soporta filas viejas con solo porcentaje."""
+    try:
+        amount = float(getattr(item, "discount_amount", 0) or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    if amount > 0:
+        return money(amount)
+    try:
+        percent = float(getattr(item, "discount_percent", 0) or 0)
+    except (TypeError, ValueError):
+        percent = 0.0
+    if percent <= 0 or sold_qty <= 0:
+        return 0.0
+    return money(money(item.unit_price) * sold_qty * (percent / 100))
+
+
 class SaleRepository:
     def __init__(self, session: Session, user_id: int):
         self.session = session
@@ -134,15 +151,25 @@ class SaleRepository:
                 if qty(amount) != units:
                     raise ValidationError(f"La cantidad de {product.name} debe ser un número entero.")
                 imei = normalize_imeis(item.get("imei"), units, product.name)
+            unit_price = money(product.sell_price)
+            gross = money(unit_price * amount)
             try:
-                discount_percent = float(item.get("discountPercent") or 0)
+                if item.get("discount") is None and item.get("discountPercent") is not None:
+                    pct = float(item.get("discountPercent") or 0)
+                    if pct < 0 or pct > 100:
+                        raise ValidationError(f"El descuento de {product.name} debe estar entre 0% y 100%")
+                    discount_amount = money(gross * (pct / 100))
+                else:
+                    discount_amount = float(item.get("discount") or 0)
             except (TypeError, ValueError) as exc:
                 raise ValidationError(f"Descuento inválido en {product.name}") from exc
-            if discount_percent < 0 or discount_percent > 100:
-                raise ValidationError(f"El descuento de {product.name} debe estar entre 0% y 100%")
-            unit_price = money(product.sell_price)
-            line_total = money(unit_price * amount * (1 - discount_percent / 100))
-            line_totals.append((product, amount, weight, tracks, unit_price, discount_percent, line_total, imei))
+            if discount_amount < 0:
+                raise ValidationError(f"El descuento de {product.name} no puede ser negativo")
+            if discount_amount > gross:
+                raise ValidationError(f"El descuento de {product.name} no puede superar el total de la línea")
+            discount_amount = money(discount_amount)
+            line_total = money(gross - discount_amount)
+            line_totals.append((product, amount, weight, tracks, unit_price, discount_amount, line_total, imei))
 
         total = round(sum(line[6] for line in line_totals), 2)
         amounts = _payment_breakdown(payment, total, data)
@@ -173,7 +200,7 @@ class SaleRepository:
         sale.ticket = f"VTA-{sale.id:06d}"
 
         names = []
-        for product, amount, weight, tracks, unit_price, discount_percent, line_total, imei in line_totals:
+        for product, amount, weight, tracks, unit_price, discount_amount, line_total, imei in line_totals:
             if tracks:
                 product.stock = max(0, qty(product.stock) - amount)
                 product.updated_at = current
@@ -195,7 +222,8 @@ class SaleRepository:
                     cancelled_qty=0,
                     weight=weight,
                     unit_price=unit_price,
-                    discount_percent=discount_percent,
+                    discount_percent=0,
+                    discount_amount=discount_amount,
                     line_total=line_total,
                     imei=imei,
                 )
@@ -307,13 +335,14 @@ class SaleRepository:
 
             item.cancelled_qty = qty(qty(item.cancelled_qty) + amount)
             unit = money(item.unit_price)
-            try:
-                discount_percent = float(getattr(item, "discount_percent", 0) or 0)
-            except (TypeError, ValueError):
-                discount_percent = 0.0
-            effective_unit = money(unit * (1 - discount_percent / 100))
+            sold = qty(item.qty)
+            discount_amount = _item_discount_amount(item, sold)
+            gross = money(unit * sold)
+            net = money(max(0, gross - discount_amount))
+            effective_unit = money(net / sold) if sold else unit
             refunded = round(refunded + effective_unit * amount, 2)
-            item.line_total = money(effective_unit * (qty(item.qty) - qty(item.cancelled_qty)))
+            remaining_after = qty(sold - qty(item.cancelled_qty))
+            item.line_total = money(effective_unit * remaining_after)
 
             product = products.get(item.product_id) if item.product_id else None
             if product is not None:
@@ -388,10 +417,10 @@ class SaleRepository:
             cancelled = qty(item.cancelled_qty)
             active = qty(sold - cancelled)
             unit = money(item.unit_price)
-            try:
-                discount_percent = float(getattr(item, "discount_percent", 0) or 0)
-            except (TypeError, ValueError):
-                discount_percent = 0.0
+            discount_amount = _item_discount_amount(item, sold)
+            gross = money(unit * sold)
+            net = money(max(0, gross - discount_amount))
+            effective_unit = money(net / sold) if sold else unit
             mapped.append(
                 {
                     "id": item.id,
@@ -402,8 +431,8 @@ class SaleRepository:
                     "activeQty": active,
                     "weight": qty(item.weight) if item.weight is not None else None,
                     "unitPrice": unit,
-                    "discountPercent": discount_percent,
-                    "lineTotal": money(unit * active * (1 - discount_percent / 100)),
+                    "discount": money(discount_amount * (active / sold)) if sold else 0.0,
+                    "lineTotal": money(effective_unit * active),
                     "imei": getattr(item, "imei", "") or "",
                 }
             )
