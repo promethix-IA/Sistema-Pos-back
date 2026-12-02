@@ -205,7 +205,7 @@ def create_ledger(
     return _to_out(row)
 
 
-@router.delete("/{entry_id}", status_code=204)
+@router.delete("/{entry_id}", status_code=204, response_model=None)
 def delete_ledger(
     entry_id: int,
     session: Session = Depends(get_db),
