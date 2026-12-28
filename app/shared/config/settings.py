@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     desktop_installer_url_windows7_8: str = ""
     license_private_key: str = ""
     license_private_key_path: str = ""
+    # Portal Login (inicio de sesión único). SSO_SECRET es la misma clave del portal.
+    # Sin PORTAL_URL el POS no le avisa nada al portal (POS de escritorio).
+    sso_secret: str = ""
+    portal_url: str = ""
+    # false en la nube: a la web se entra solo por el portal. El POS de escritorio la deja en true.
+    password_login: bool = True
     llm_api_key: str = ""
     llm_base_url: str = "https://openrouter.ai/api/v1"
     llm_models: str = ""

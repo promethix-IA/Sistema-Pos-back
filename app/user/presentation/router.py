@@ -6,12 +6,14 @@ from integration.infrastructure.repositories.integration_repository import Integ
 from shared.auth import attach_auth_cookies, clear_auth_cookies, create_access_token, ensure_csrf_cookie
 from shared.auth.cookies import ACCESS_COOKIE, CSRF_COOKIE
 from shared.exceptions import ConflictError, ForbiddenError, MailError, NotFoundError, RateLimitError, UnauthorizedError, ValidationError
+from shared.config.settings import settings
 from shared.http import handle_domain_error
 from shared.mail import mail_configured
+from shared.portal import sync_users, verify_sso_token
 from shared.security.rate_limit import client_ip, ip_limiter, login_limiter, reset_ip_limiter, reset_limiter
 from desktop.installer import normalize_channel
 from license.signing import normalizar_hasta
-from shared.subscription import PLAN_MONTHLY, PLAN_TRIAL, billing_owner, desktop_profile, expires_for_plan, next_monthly_expiry
+from shared.subscription import ensure_subscription_active, PLAN_MONTHLY, PLAN_TRIAL, billing_owner, desktop_profile, expires_for_plan, next_monthly_expiry
 from shared.tenancy import (
     ROLE_OWNER,
     can_edit_business_settings,
@@ -29,6 +31,7 @@ from user.domain.ports.user_repository import UserRepository
 from user.infrastructure.repositories.password_reset_repository_impl import PasswordResetRepositoryImpl
 from user.infrastructure.repositories.user_repository_impl import UserRepositoryImpl
 from user.presentation.deps import get_current_user
+from user.presentation.schemas.sso_schema import SsoLoginSchema
 from user.presentation.schemas.user_schema import (
     LoginResponseSchema,
     MeResponseSchema,
@@ -149,6 +152,8 @@ def create_user(
         raise
     if user.role == ROLE_OWNER and user.id is not None:
         IntegrationRepository(session, int(user.id)).ensure_defaults()
+    # La cuenta queda lista para entrar por el portal con la misma contraseña.
+    sync_users([user])
     return UserResponseSchema.from_entity(user)
 
 
@@ -201,7 +206,12 @@ def delete_user(
                 raise ForbiddenError("No se puede eliminar esta cuenta.")
         else:
             raise ForbiddenError("No tienes permiso para eliminar usuarios.")
+        removed = [target]
+        if target.role == ROLE_OWNER and target.id is not None:
+            removed += [u for u in repository.list_for_tenant(int(target.id)) if u.id != target.id]
         repository.delete(user_id)
+        # En el portal esas cuentas pierden el acceso al POS.
+        sync_users(removed, active=False)
     except (ConflictError, ForbiddenError, NotFoundError) as exc:
         handle_domain_error(exc)
         raise
@@ -314,6 +324,10 @@ def reset_password(
     except (RateLimitError, ValidationError) as exc:
         handle_domain_error(exc)
         raise
+    updated = users.get_by_email(email)
+    if updated is not None:
+        # Con la contraseña nueva también se entra por el portal.
+        sync_users([updated])
     return {"message": "La contraseña se actualizó. Ya puedes iniciar sesión."}
 
 
@@ -324,6 +338,9 @@ def login_user(
     response: Response,
     repository: UserRepository = Depends(get_user_repository),
 ) -> LoginResponseSchema:
+    if not settings.password_login:
+        # En la nube se entra solo por el portal Login (ver POST /users/sso).
+        handle_domain_error(ForbiddenError("Ingresa desde el portal de Promethixia."))
     email = payload.email.lower().strip()
     try:
         ip_limiter.check(f"ip:{client_ip(request)}")
@@ -335,6 +352,36 @@ def login_user(
     login_limiter.reset(f"email:{email}")
     token = create_access_token(user_id=int(user.id), email=user.email, remember=payload.remember)
     csrf = attach_auth_cookies(response, request, token, remember=payload.remember)
+    return LoginResponseSchema(
+        access_token="",
+        token_type="cookie",
+        csrf_token=csrf,
+        user=user_payload(user, repository),
+    )
+
+
+@router.post("/sso", response_model=LoginResponseSchema)
+def login_with_portal(
+    payload: SsoLoginSchema,
+    request: Request,
+    response: Response,
+    repository: UserRepository = Depends(get_user_repository),
+) -> LoginResponseSchema:
+    """Canjea el token del portal Login por la sesión normal del POS (mismas cookies que el login)."""
+    try:
+        ip_limiter.check(f"sso:{client_ip(request)}")
+        claims = verify_sso_token(payload.token)
+        user = repository.get_by_email(str(claims["email"]).lower().strip())
+        if user is None or user.id is None:
+            raise UnauthorizedError("Tu cuenta no existe en el POS. Pídele acceso al dueño del negocio.")
+        if not user.is_active:
+            raise UnauthorizedError("Usuario inactivo")
+        ensure_subscription_active(user, repository)
+    except (UnauthorizedError, RateLimitError) as exc:
+        handle_domain_error(exc)
+        raise
+    token = create_access_token(user_id=int(user.id), email=user.email, remember=False)
+    csrf = attach_auth_cookies(response, request, token, remember=False)
     return LoginResponseSchema(
         access_token="",
         token_type="cookie",

@@ -105,6 +105,15 @@ Variables: `LLM_API_KEY` (obligatoria; sin ella responde 503), `LLM_BASE_URL` y 
 - `JWT_SECRET` de al menos 32 caracteres. No uses el valor de ejemplo.
 - Para enviar el código configura `SMTP_PASSWORD` (contraseña de aplicación de Gmail de `promethixia@gmail.com`). No subas esa clave.
 
+## Portal Login (inicio de sesión único)
+
+En la web se entra por el portal `promethix-IA/Login`, que abre el POS con un token de un solo uso (`POST /users/sso`).
+
+- `SSO_SECRET`: la misma clave del portal (mínimo 32 caracteres).
+- `PORTAL_URL`: dirección del portal. Con ella, cada cuenta que se crea, cambia de contraseña o se elimina se le avisa al portal, con la misma contraseña (su hash).
+- `PASSWORD_LOGIN=false` en la nube: `/users/login` queda cerrado y solo se entra por el portal. El POS de escritorio la deja en `true` (por defecto).
+- Para pasar todas las cuentas al portal (una vez, y se puede repetir): `cd app && python -m user.sync_portal`.
+
 ## Arranque
 
 Copia `.env.example` a `.env` y completa `SUPABASE_DB_PASSWORD`, `JWT_SECRET` y `SMTP_PASSWORD`. No subas `.env`.
